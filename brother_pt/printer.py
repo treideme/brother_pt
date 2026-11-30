@@ -68,9 +68,14 @@ class BrotherPt:
         self.__initialize()
 
     def __initialize(self):
-        # libusb initialization, and bypass kernel drivers
-        if self._dev.is_kernel_driver_active(0):
-            self._dev.detach_kernel_driver(0)
+        # libusb initialization, and bypass kernel drivers. Only Linux has a
+        # kernel driver to detach; on Windows (WinUSB bound via Zadig) and macOS
+        # libusb reports the query as unsupported, so skip it there.
+        try:
+            if self._dev.is_kernel_driver_active(0):
+                self._dev.detach_kernel_driver(0)
+        except (NotImplementedError, usb.core.USBError):
+            pass
 
         self._dev.set_configuration()
         self.update_status()
