@@ -133,16 +133,32 @@ class BrotherPt:
         return self._text_color
 
     def print_data(self, data:bytes, margin_px:int, cut:bool = True):
+        self.print_pages([data], margin_px, cut)
+
+    def print_pages(self, pages, margin_px: int, cut: bool = True):
+        """Print raster pages as one job.
+
+        The tape leader (about 24 mm, the distance from the head to the cutter) is
+        fed once for the job instead of once per label, and with ``cut`` the knife
+        cuts after every page. Each page still comes out at least 24.5 mm long.
+        """
         self.__write(enter_dynamic_command_mode())
         self.__write(enable_status_notification())
-        self.__write(print_information(data, self.media_width))
-        self.__write(set_mode(Mode.AUTO_CUT if cut else Mode(0)))
-        self.__write(set_advanced_mode())
-        self.__write(margin_amount(margin_px))
-        self.__write(set_compression_mode())
-        for cmd in gen_raster_commands(data):
-            self.__write(cmd)
-        self.__write(print_with_feeding())
+        for index, data in enumerate(pages):
+            last = index == len(pages) - 1
+            self.__write(print_information(data, self.media_width, first_page=index == 0))
+            self.__write(set_mode(Mode.AUTO_CUT if cut else Mode(0)))
+            self.__write(set_advanced_mode())
+            self.__write(margin_amount(margin_px))
+            self.__write(set_compression_mode())
+            for cmd in gen_raster_commands(data):
+                self.__write(cmd)
+            # 0C ends a page and 1A the job; the printer reports each page as
+            # printed before it takes the next one.
+            self.__write(print_with_feeding() if last else print_page())
+            self.__wait_printed()
+
+    def __wait_printed(self):
         while True:
             res = self.__read()
             if len(res) > 0:
@@ -173,14 +189,20 @@ class BrotherPt:
                         error_message = error_message[:-1]
                     raise RuntimeError(error_message)
 
-    def print_image(self, image: Image, margin_px: int = 0, cut: bool = True, threshold: float = None):
-        self.update_status()
+    def __raster(self, image: Image, margin_px: int, threshold: float) -> bytes:
         image = prepare_image(image, self.media_width, threshold)
         if (image.width + margin_px) < MINIMUM_TAPE_POINTS:
             warnings.warn("Image (%i) + cut margin (%i) is smaller than minimum tape width (%i) ... "
                           "cutting length will be extended" % (image.width, margin_px, MINIMUM_TAPE_POINTS))
-        data = raster_image(image, self.media_width)
-        self.print_data(data, margin_px, cut)
+        return raster_image(image, self.media_width)
+
+    def print_image(self, image: Image, margin_px: int = 0, cut: bool = True, threshold: float = None):
+        self.print_images([image], margin_px, cut, threshold)
+
+    def print_images(self, images, margin_px: int = 0, cut: bool = True, threshold: float = None):
+        """Print several images as one job: one tape leader, a cut after each."""
+        self.update_status()
+        self.print_pages([self.__raster(image, margin_px, threshold) for image in images], margin_px, cut)
 
 
 if __name__ == '__main__':

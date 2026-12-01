@@ -31,6 +31,13 @@ class CommandBuilders(unittest.TestCase):
         self.assertEqual(cmd.margin_amount(0), b"\x1b\x69\x64\x00\x00")
         self.assertEqual(cmd.margin_amount(14), b"\x1b\x69\x64" + (14).to_bytes(2, "little"))
 
+    def test_print_information_marks_later_pages(self):
+        out = cmd.print_information(b"\x00" * 32, 24, first_page=False)
+        self.assertEqual(out[-2:], b"\x01\x00")
+
+    def test_print_page(self):
+        self.assertEqual(cmd.print_page(), b"\x0c")
+
     def test_print_with_feeding(self):
         self.assertEqual(cmd.print_with_feeding(), b"\x1a")
 
