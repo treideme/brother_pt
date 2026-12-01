@@ -230,11 +230,12 @@ def enable_status_notification():
     return b"\x1B\x69\x21\x00"
 
 
-def print_information(data: bytes, media_width_mm: int):
-    # print to arbitrary-width tape [1B 69 7A {84 00 <width> 00 <data length 4 bytes> 00 00}]
+def print_information(data: bytes, media_width_mm: int, first_page: bool = True):
+    # print to arbitrary-width tape [1B 69 7A {84 00 <width> 00 <data length 4 bytes> <page> 00}]
+    # <page> (n9) is 0 for the first page of a job and 1 for every later page.
     data = b"\x1B\x69\x7A\x84\x00"+media_width_mm.to_bytes(1, 'little')+b"\x00" + \
            (len(data) >> 4).to_bytes(4, 'little') + \
-           b"\x00\x00"
+           (b"\x00" if first_page else b"\x01") + b"\x00"
     return data
 
 
@@ -278,8 +279,13 @@ def gen_raster_commands(rasterized_image: bytes):
     return cmd_buffer
 
 
+def print_page():
+    # print, ending a page that is not the last of the job [0C]
+    return b"\x0C"
+
+
 def print_with_feeding():
-    # print and feed [1A]
+    # print and feed, ending the last page of the job [1A]
     return b"\x1A"
 
 
